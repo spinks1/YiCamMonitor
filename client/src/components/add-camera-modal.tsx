@@ -219,7 +219,7 @@ export function AddCameraModal({ isOpen, onClose, onSuccess }: AddCameraModalPro
                       <FormItem>
                         <FormLabel>Resolution</FormLabel>
                         <FormControl>
-                          <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <Select onValueChange={field.onChange} defaultValue={field.value || undefined}>
                             <SelectTrigger data-testid="select-camera-resolution">
                               <SelectValue />
                             </SelectTrigger>
