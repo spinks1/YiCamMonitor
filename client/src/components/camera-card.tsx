@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { RecordingsModal } from "./recordings-modal";
+import { CameraSettingsModal } from "./camera-settings-modal";
 import type { Camera } from "@shared/schema";
 
 interface CameraCardProps {
@@ -12,15 +14,17 @@ interface CameraCardProps {
 
 export function CameraCard({ camera, onRefetch }: CameraCardProps) {
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString('en-US', { hour12: false }));
+  const [isRecordingsModalOpen, setIsRecordingsModalOpen] = useState(false);
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const { toast } = useToast();
 
   // Update time every second
-  useState(() => {
+  useEffect(() => {
     const interval = setInterval(() => {
       setCurrentTime(new Date().toLocaleTimeString('en-US', { hour12: false }));
     }, 1000);
     return () => clearInterval(interval);
-  });
+  }, []);
 
   const toggleStreamMutation = useMutation({
     mutationFn: (action: "start" | "stop") =>
@@ -202,9 +206,24 @@ export function CameraCard({ camera, onRefetch }: CameraCardProps) {
               >
                 <span className="material-icons text-sm">videocam</span>
               </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="p-2"
+                onClick={() => setIsRecordingsModalOpen(true)}
+                data-testid={`button-view-recordings-${camera.id}`}
+              >
+                <span className="material-icons text-sm">video_library</span>
+              </Button>
             </div>
             <div className="flex space-x-2">
-              <Button variant="ghost" size="sm" className="p-2" data-testid={`button-settings-${camera.id}`}>
+              <Button 
+                variant="ghost" 
+                size="sm" 
+                className="p-2" 
+                onClick={() => setIsSettingsModalOpen(true)}
+                data-testid={`button-settings-${camera.id}`}
+              >
                 <span className="material-icons text-sm">settings</span>
               </Button>
               <Button variant="ghost" size="sm" className="p-2" data-testid={`button-fullscreen-${camera.id}`}>
@@ -214,6 +233,21 @@ export function CameraCard({ camera, onRefetch }: CameraCardProps) {
           </div>
         </div>
       </div>
+
+      {/* Recordings Modal */}
+      <RecordingsModal
+        isOpen={isRecordingsModalOpen}
+        onClose={() => setIsRecordingsModalOpen(false)}
+        camera={camera}
+      />
+
+      {/* Camera Settings Modal */}
+      <CameraSettingsModal
+        isOpen={isSettingsModalOpen}
+        onClose={() => setIsSettingsModalOpen(false)}
+        camera={camera}
+        onSuccess={onRefetch}
+      />
     </div>
   );
 }

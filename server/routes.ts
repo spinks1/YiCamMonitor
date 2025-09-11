@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
-import { insertCameraSchema, updateCameraSchema, type WSMessage } from "@shared/schema";
+import { insertCameraSchema, updateCameraSchema, insertRecordingSchema, updateRecordingSchema, insertMotionEventSchema, type WSMessage } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -188,6 +188,158 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ message: "Recording toggled", camera: updatedCamera });
     } catch (error) {
       res.status(500).json({ message: "Failed to toggle recording" });
+    }
+  });
+
+  // Recording API routes
+  app.get("/api/recordings", async (req, res) => {
+    try {
+      const cameraId = req.query.cameraId as string;
+      if (cameraId) {
+        const recordings = await storage.getRecordingsByCamera(cameraId);
+        res.json(recordings);
+      } else {
+        // Get all recordings (you might want to paginate this in production)
+        res.status(400).json({ message: "Camera ID is required" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch recordings" });
+    }
+  });
+
+  app.get("/api/recordings/:id", async (req, res) => {
+    try {
+      const recording = await storage.getRecording(req.params.id);
+      if (!recording) {
+        return res.status(404).json({ message: "Recording not found" });
+      }
+      res.json(recording);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch recording" });
+    }
+  });
+
+  app.post("/api/recordings", async (req, res) => {
+    try {
+      const validatedData = insertRecordingSchema.parse(req.body);
+      const recording = await storage.createRecording(validatedData);
+      
+      // Broadcast recording started
+      broadcastToClients(wss, {
+        type: "recording_started",
+        cameraId: recording.cameraId,
+        recordingId: recording.id,
+      });
+
+      res.status(201).json(recording);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid recording data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create recording" });
+    }
+  });
+
+  app.patch("/api/recordings/:id", async (req, res) => {
+    try {
+      const validatedData = updateRecordingSchema.parse(req.body);
+      const recording = await storage.updateRecording(req.params.id, validatedData);
+      
+      if (!recording) {
+        return res.status(404).json({ message: "Recording not found" });
+      }
+
+      // If recording is being completed, broadcast recording stopped
+      if (validatedData.status === "completed" && validatedData.endTime) {
+        broadcastToClients(wss, {
+          type: "recording_stopped",
+          cameraId: recording.cameraId,
+          recordingId: recording.id,
+          duration: recording.duration || 0,
+        });
+      }
+
+      res.json(recording);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid update data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update recording" });
+    }
+  });
+
+  app.delete("/api/recordings/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteRecording(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ message: "Recording not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete recording" });
+    }
+  });
+
+  // Serve recording video files
+  app.get("/api/recordings/:id/stream", async (req, res) => {
+    try {
+      const recording = await storage.getRecording(req.params.id);
+      if (!recording) {
+        return res.status(404).json({ message: "Recording not found" });
+      }
+
+      if (recording.status !== "completed") {
+        return res.status(400).json({ message: "Recording is not available for playback" });
+      }
+
+      // For demo purposes, return a placeholder video URL
+      // In production, this would stream the actual video file
+      res.json({ 
+        playbackUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+        filename: recording.filename,
+        duration: recording.duration,
+        fileSize: recording.fileSize
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get recording stream" });
+    }
+  });
+
+  // Motion events API routes
+  app.get("/api/motion-events", async (req, res) => {
+    try {
+      const cameraId = req.query.cameraId as string;
+      if (cameraId) {
+        const events = await storage.getMotionEventsByCamera(cameraId);
+        res.json(events);
+      } else {
+        res.status(400).json({ message: "Camera ID is required" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch motion events" });
+    }
+  });
+
+  app.post("/api/motion-events", async (req, res) => {
+    try {
+      const validatedData = insertMotionEventSchema.parse(req.body);
+      const event = await storage.createMotionEvent(validatedData);
+      
+      // Broadcast motion detected
+      broadcastToClients(wss, {
+        type: "motion_detected",
+        cameraId: event.cameraId,
+        eventId: event.id,
+        confidence: event.confidence,
+        thumbnailUrl: event.thumbnailUrl || undefined,
+      });
+
+      res.status(201).json(event);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid motion event data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create motion event" });
     }
   });
 

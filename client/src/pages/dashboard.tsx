@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Sidebar } from "@/components/sidebar";
 import { CameraGrid } from "@/components/camera-grid";
 import { AddCameraModal } from "@/components/add-camera-modal";
+import { MotionEventsPanel } from "@/components/motion-events-panel";
 import { Button } from "@/components/ui/button";
 import { useWebSocket } from "@/hooks/use-websocket";
 import type { Camera } from "@shared/schema";
@@ -10,6 +11,7 @@ import type { Camera } from "@shared/schema";
 export default function Dashboard() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isMotionPanelOpen, setIsMotionPanelOpen] = useState(false);
   const [gridLayout, setGridLayout] = useState<"2x2" | "3x3" | "list">("2x2");
 
   // Fetch cameras
@@ -133,6 +135,15 @@ export default function Dashboard() {
                 <Button variant="outline" size="sm" className="p-2" data-testid="button-record-all">
                   <span className="material-icons text-sm">fiber_manual_record</span>
                 </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="p-2"
+                  onClick={() => setIsMotionPanelOpen(!isMotionPanelOpen)}
+                  data-testid="button-toggle-motion-events"
+                >
+                  <span className="material-icons text-sm">sensors</span>
+                </Button>
               </div>
             </div>
 
@@ -198,6 +209,13 @@ export default function Dashboard() {
           setIsAddModalOpen(false);
           refetch();
         }}
+      />
+
+      {/* Motion Events Panel */}
+      <MotionEventsPanel
+        cameras={cameras}
+        isOpen={isMotionPanelOpen}
+        onToggle={() => setIsMotionPanelOpen(!isMotionPanelOpen)}
       />
     </div>
   );
